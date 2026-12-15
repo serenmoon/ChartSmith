@@ -27,11 +27,17 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, StarTools
 
 try:  # AstrBot 以 data.plugins.<插件名>.main 的方式导入，走包内相对导入
+    from . import card_render as _card_render
+    from . import cards as _cards
     from . import context as _context
+    from . import delivery as _delivery
     from . import layout as _layout
     from . import render as _render
 except ImportError:  # 直接 python main.py / 测试脚本里导入时的兜底
+    import card_render as _card_render
+    import cards as _cards
     import context as _context
+    import delivery as _delivery
     import layout as _layout
     import render as _render
 
@@ -47,10 +53,13 @@ DEFAULTS = {
     "context_fill": True,
     "context_messages": 6,
     "font_path": "",
+    "chatui_cards": True,
 }
 
 CACHE_TTL_SECONDS = 7 * 24 * 3600
 CACHE_MAX_FILES = 200
+# 渲染样式/协议改变时递增，避免命中旧版 RGB 白底缓存
+CACHE_RENDER_VERSION = 2
 
 _USAGE = (
     "用法：/diagram {JSON}\n"
@@ -122,21 +131,41 @@ class Main(Star):
     # ── LLM 工具 ──────────────────────────────────────────────────────
     @filter.llm_tool(name="render_diagram")
     async def render_diagram(self, event: AstrMessageEvent, spec: str = ""):
-        """把结构化流程或架构画成一张排版好的图片，直接发到聊天里。
+        """把结构化流程、步骤卡或模块卡直接发到聊天里。
 
-        适合：流程图、架构图、调用链、状态机、模块关系（3~16 个节点）。
+        适合：流程图、架构图、调用链、状态机、模块关系（3~16 个节点），
+        以及步骤卡/模块卡（mode=stack/cards，2~12 项）。消息端支持 ChatUI（如 AstrBot WebChat）
+        时自动渲染为原生 HTML 卡片；QQ / Telegram 等自动渲染为透明底紧凑 PNG。
 
         Args:
-            spec(string): 图的 JSON 字符串，形如 {"title": "标题", "subtitle": "可选", "direction": "TB", "nodes": [{"id": "a", "label": "客户端", "sub": "浏览器", "tone": "neutral"}], "edges": [{"from": "a", "to": "b", "label": "HTTPS", "style": "solid"}]}。tone 取 neutral/brand/info/success/warn/error，style 取 solid/dashed；direction 取 TB/LR 可省略（省略时自动挑更好读的方向）。title 与 label 请优先使用最近对话里出现过的专有名词；留空时插件会按最近几条消息自动补全。label 里不要用 emoji。不要提供坐标。
+            spec(string): 结构 JSON 字符串。默认 mode=diagram：{"title":"标题","subtitle":"可选","direction":"TB","nodes":[{"id":"a","label":"客户端","sub":"浏览器","tone":"neutral"}],"edges":[{"from":"a","to":"b","label":"HTTPS","style":"solid"}]}；tone 取 neutral/brand/info/success/warn/error，style 取 solid/dashed，direction 取 TB/LR（省略时自动挑更好读的方向）。步骤卡用 mode="stack"：{"mode":"stack","title":"Shell 与 Terminal","steps":[{"title":"Terminal","desc":"提供文本输入输出界面"},{"title":"Shell","desc":"解析命令与管理流程","tone":"success"}],"table":{"headers":["概念","含义"],"rows":[["Terminal","交互界面"]]}}；并行模块用 mode="cards"，steps 为卡片数组，不支持 edges。title/label 优先使用最近对话专有名词；留空时插件会按最近几条消息自动补全。label 里不要用 emoji。不要提供坐标。
         """
         if not self._allow(event):
             yield event.plain_result("画图太频繁了，休息一下再画 🐢")
             return
 
         context_texts = await self._recent_texts(event)
-        result = await self._produce(spec, context_texts)
+        use_chatui = _delivery.supports_chatui(event, bool(self.cfg["chatui_cards"]))
+        result = await self._produce(spec, context_texts, render_cards_png=not use_chatui)
         if result.get("error"):
             yield event.plain_result(result["error"])
+            return
+
+        if result.get("kind") == "cards" and use_chatui:
+            card_data = result["cards"]
+            summary = _cards.plain_summary(card_data)
+            filled = result.get("filled") or []
+            filled_note = f"\n（其中 {len(filled)} 处标题按最近对话自动补全）" if filled else ""
+            try:
+                yield event.view_result(
+                    name="cards",
+                    data=_cards.view_payload(card_data),
+                    text=f"{summary}{filled_note}\n（卡片已显示在对话中。）",
+                    title=card_data.get("title") or "ChartSmith 卡片",
+                )
+            except Exception as exc:  # noqa: BLE001 - 视图创建失败时仍交付文字摘要
+                logger.error(f"[chartsmith] ChatUI 卡片创建失败：{exc}", exc_info=True)
+                yield event.plain_result(f"卡片暂时没显示出来，先给你要点：\n{summary}")
             return
 
         error = await self._deliver(event, result)
@@ -145,6 +174,12 @@ class Main(Star):
             return
         filled = result.get("filled") or []
         extra = f"其中 {len(filled)} 处标题/标签按最近对话自动补全。" if filled else ""
+        if result.get("kind") == "cards":
+            yield (
+                f"卡片已发出（{result['width']}x{result['height']}px，{result['mode']} 布局）。{extra}"
+                "接下来用不超过两句话说明结论或读图要点，不要复述卡片里已有的名词。"
+            )
+            return
         # 交给模型的工具结果：只说"已发出"，避免模型重复图里的名词
         yield (
             f"图已发出（{result['nodes']} 个节点，{result['width']}x{result['height']}px，"
@@ -160,9 +195,24 @@ class Main(Star):
         if not spec_text:
             yield event.plain_result(_USAGE)
             return
-        result = await self._produce(spec_text)
+        use_chatui = _delivery.supports_chatui(event, bool(self.cfg["chatui_cards"]))
+        result = await self._produce(spec_text, render_cards_png=not use_chatui)
         if result.get("error"):
             yield event.plain_result(result["error"])
+            return
+        if result.get("kind") == "cards" and use_chatui:
+            card_data = result["cards"]
+            summary = _cards.plain_summary(card_data)
+            try:
+                yield event.view_result(
+                    name="cards",
+                    data=_cards.view_payload(card_data),
+                    text=summary,
+                    title=card_data.get("title") or "ChartSmith 卡片",
+                )
+            except Exception as exc:  # noqa: BLE001 - 视图创建失败时仍交付文字摘要
+                logger.error(f"[chartsmith] ChatUI 卡片创建失败：{exc}", exc_info=True)
+                yield event.plain_result(f"卡片暂时没显示出来，先给你要点：\n{summary}")
             return
         error = await self._deliver(event, result)
         if error:
@@ -175,12 +225,18 @@ class Main(Star):
             yield item
 
     # ── 内部 ─────────────────────────────────────────────────────────
-    async def _produce(self, spec_text: str | dict, context_texts: list[str] | None = None) -> dict:
+    async def _produce(
+        self,
+        spec_text: str | dict,
+        context_texts: list[str] | None = None,
+        render_cards_png: bool = True,
+    ) -> dict:
         """把 JSON 文本变成缓存里的 PNG。
 
         Args:
             spec_text: 模型或用户给出的结构 JSON。
             context_texts: 最近几条对话文本（越新越靠前）；给了就按它补齐缺失的标题/标签。
+            render_cards_png: false 时 cards/stack 只返回内容模型，给 ChatUI 原生组件用，不画 PNG。
 
         Returns:
             成功时含 ``png`` / ``note`` / ``nodes`` / ``width`` / ``height`` / ``filled``，
@@ -194,7 +250,7 @@ class Main(Star):
             logger.warning(f"[chartsmith] 结构解析失败：{exc}；原文={str(spec_text)[:200]}")
             return {
                 "error": "图没画出来：结构 JSON 不合法。请只输出一个 JSON 对象，"
-                "包含 nodes 和 edges 两个数组。",
+                "包含 nodes/edges（流程图）或 mode=stack/cards 的 steps 数组。",
             }
 
         filled: list[str] = []
@@ -205,6 +261,69 @@ class Main(Star):
             if filled:
                 logger.info(f"[chartsmith] 用最近对话补全：{', '.join(filled)}")
 
+        try:
+            mode = _cards.resolve_mode(spec)
+        except ValueError as exc:
+            return {"error": f"图没画出来：{exc}"}
+
+        if mode in _cards.CARD_MODES:
+            try:
+                card_data = _cards.normalize_cards(
+                    spec, max_items=min(int(self.cfg["max_nodes"]), 12)
+                )
+            except ValueError as exc:
+                return {"error": f"图没画出来：{exc}"}
+            result = {
+                "kind": "cards",
+                "mode": mode,
+                "cards": card_data,
+                "note": card_data.get("note") or "",
+                "nodes": len(card_data["steps"]),
+                "filled": filled,
+            }
+            if not render_cards_png:
+                return result
+
+            cache_key = hashlib.sha256(
+                json.dumps(
+                    [
+                        "chartsmith",
+                        CACHE_RENDER_VERSION,
+                        "cards",
+                        card_data,
+                        self.scale,
+                        int(self.cfg["max_width"]),
+                        int(self.cfg["max_height"]),
+                    ],
+                    ensure_ascii=False,
+                    sort_keys=True,
+                ).encode("utf-8")
+            ).hexdigest()
+            png = self.cache_dir / f"{cache_key}.png"
+            if not self._is_fresh(png):
+                staging = png.with_name(f"{png.stem}.tmp.png")
+                try:
+                    async with self._sem:
+                        await asyncio.to_thread(
+                            _card_render.render_cards,
+                            card_data,
+                            staging,
+                            self.font_path,
+                            self.scale,
+                            int(self.cfg["max_width"]),
+                            int(self.cfg["max_height"]),
+                        )
+                    os.replace(staging, png)
+                except Exception as exc:  # noqa: BLE001 - 渲染失败也要交付文字要点
+                    logger.error(f"[chartsmith] 卡片渲染失败：{exc}", exc_info=True)
+                    self._unlink(staging)
+                    return {
+                        "error": f"卡片渲染失败了，先给你要点：\n{_cards.plain_summary(card_data)}"
+                    }
+                self._evict_cache()
+            width, height = _card_render.image_size(png)
+            result.update({"png": png, "width": width, "height": height})
+            return result
 
         try:
             drawing = _layout.build_layout_auto(
@@ -221,6 +340,8 @@ class Main(Star):
         cache_key = hashlib.sha256(
             json.dumps(
                 [
+                    "chartsmith",
+                    CACHE_RENDER_VERSION,
                     spec,
                     self.scale,
                     int(self.cfg["max_width"]),
@@ -258,6 +379,7 @@ class Main(Star):
 
         width, height = _render.image_size(png)
         return {
+            "kind": "diagram",
             "png": png,
             "note": drawing["note"],
             "nodes": len(drawing["nodes"]),

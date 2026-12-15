@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 # tone -> (边框/强调色, 底色, 文字色)
 TONES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, int, int]]] = {
-    "neutral": ((148, 163, 184), (248, 250, 252), (15, 23, 42)),
+    "neutral": ((100, 116, 139), (248, 250, 252), (15, 23, 42)),
     "brand": ((37, 99, 235), (239, 246, 255), (15, 23, 42)),
     "info": ((8, 145, 178), (236, 254, 255), (15, 23, 42)),
     "success": ((5, 150, 105), (236, 253, 245), (15, 23, 42)),
@@ -29,10 +29,10 @@ TONES: dict[str, tuple[tuple[int, int, int], tuple[int, int, int], tuple[int, in
 
 WHITE = (255, 255, 255)
 INK = (15, 23, 42)
-MUTED = (100, 116, 139)
-FAINT = (148, 163, 184)
+MUTED = (71, 85, 105)
+FAINT = (71, 85, 105)
 EDGE = (100, 116, 139)
-EDGE_DASHED = (148, 163, 184)
+EDGE_DASHED = (100, 116, 139)
 
 # 优先级从高到低：Windows / macOS / Linux 的常见中文字体，最后才退回拉丁字体
 _REGULAR_FONTS = (

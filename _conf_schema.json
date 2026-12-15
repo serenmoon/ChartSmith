@@ -63,5 +63,11 @@
     "description": "中文字体文件路径",
     "hint": "留空时自动探测系统字体（Windows 微软雅黑 / macOS 苹方 / Linux Noto CJK）。Docker 里中文变方块时，装 fonts-noto-cjk 或在这里填字体路径。",
     "default": ""
+  },
+  "chatui_cards": {
+    "type": "bool",
+    "description": "在支持 ChatUI 的平台使用原生 HTML 卡片",
+    "hint": "默认开启：AstrBot WebChat 等声明 support_ui_interaction 的适配器会收到可选中文字的原生卡片；QQ / Telegram 等仍使用透明底 PNG。关闭后所有平台都发图片。",
+    "default": true
   }
 }

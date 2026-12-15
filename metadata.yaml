@@ -1,25 +1,33 @@
 name: astrbot_plugin_chartsmith
 display_name: 图匠 ChartSmith
 desc: |
-  让 AI 把流程、架构、调用链画成一张排版好的图片，直接发到 QQ / Telegram / 飞书里，而不是一堆文字。
+  让 AI 把流程、架构、步骤卡直接发进对话里：AstrBot ChatUI 渲染原生 HTML 卡片，QQ / Telegram 渲染透明底紧凑 PNG。
 
-  模型只给节点和连线，插件负责分层排版、正交走线，用 Pillow 在本地渲染成 PNG：零额外依赖、离线可用、不经过第三方渲染服务。
-  支持自动挑选上下/左右方向、2 倍像素输出、emoji 清洗、按会话限流与按内容缓存。
-short_desc: 结构化内容 → 排版好的图
-version: "1.1.1"
+  模型只给节点、连线或步骤，插件负责排版。流程图走本地 Pillow 分层正交走线；mode=stack/cards 在 WebChat 里是原生卡片，在 IM 里是 360 逻辑宽、2 倍像素的透明圆角卡片图。
+  零额外依赖、离线可用、不经过第三方渲染服务；支持自动方向、emoji 清洗、按会话限流与按内容缓存。
+short_desc: 结构化内容 → 对话里的原生卡片 / 透明图
+version: "1.2.0"
 author: Bb18273645
 repo: https://github.com/Bb18273645/ChartSmith
 social_link: https://github.com/Bb18273645
-astrbot_version: ">=4.29,<5"
+astrbot_version: ">=4.30.3,<5"
 support_platforms:
+  - webchat
   - aiocqhttp
   - telegram
   - lark
   - discord
   - wecom
+views:
+  - name: cards
+    target: chat_message
+    title: ChartSmith 卡片
+    version: 1
+    actions: []
 tags:
   - 流程图
   - 架构图
+  - 卡片
   - 可视化
   - diagram
   - flowchart

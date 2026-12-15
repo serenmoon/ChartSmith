@@ -570,7 +570,13 @@ def build_layout(
     ):
         extra_bottom = 28
 
-    row_spans = [len(row) * node_w + max(0, len(row) - 1) * gap_cross for row in rows]
+    # TB：每一行（同层）横向排开，row_spans 是该行的宽度；
+    # LR：每一列（同层）纵向排开，row_spans 是该列的高度——两者不能混用，
+    # 否则宽扇出选 LR 时根节点会被错误地放到接近最下方子节点的位置。
+    if graph_direction == "TB":
+        row_spans = [len(row) * node_w + max(0, len(row) - 1) * gap_cross for row in rows]
+    else:
+        row_spans = [len(row) * NODE_H + max(0, len(row) - 1) * gap_cross for row in rows]
     crowded = max(len(row) for row in rows) > 6
 
     if graph_direction == "TB":

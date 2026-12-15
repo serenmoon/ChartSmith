@@ -2,6 +2,30 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 
+## [1.2.0] - 2026-12-15
+
+**像 ChatGPT 一样把卡片直接放进对话里**：新增 ChatUI 原生 HTML 卡片与 IM 透明底 PNG 双通道。
+
+### 新增
+
+- `mode: "stack"` 步骤卡：纵向浅色步骤卡（蓝→绿→紫循环）+ 居中箭头 + 可选连接标签与 `table` 对照表。
+- `mode: "cards"` 模块卡：自适应两列/多列卡片网格，适合并列模块与要点概览。
+- AstrBot ChatUI 原生 HTML 视图（`views/cards/`）：WebChat 等声明 `support_ui_interaction` 的端用 `event.view_result()` 发送；文字可选中、跟随明暗主题，使用 `textContent` 安全渲染。
+- `chatui_cards` 配置（默认开）：关闭后所有平台统一发 PNG；旧版 AstrBot 或非 ChatUI 平台自动回退 Pillow。
+- `card_render.py`：360 逻辑宽手机优先、透明底 RGBA、圆角外卡、8 逻辑 px 透明安全边、动态高度紧凑裁切、预乘 alpha 抗锯齿降采样，默认 2 倍输出 720px 宽。
+- 卡片渲染失败/发送失败时给出真实文字要点；长文字、超限步骤与表格行列在 `note` 中注明，不再静默截断。
+
+### 修复
+
+- 修复 LR 方向宽扇出布局：`row_spans` 被错当成纵向高度，导致根节点几乎贴到最下方子节点、底部大片空白。
+- 提高经典流程图辅助文字/虚线对比度；缓存键加入渲染版本，升级后不会命中旧版白底缓存。
+
+### 变更
+
+- `metadata.yaml`：新增 `views.cards`、`webchat` 支持平台，最低 AstrBot 版本提高到 `>=4.30.3,<5`，版本号 `1.2.0`。
+- 工具描述、`提示词.md` 与 README 增加 stack/cards 契约与示例。
+- 测试 66 → 80+ 项，新增卡片模型、透明 RGBA、紧凑裁切、ChatUI 探测/资产与 LR 回归。
+
 ## [1.1.1] - 2026-11-15
 
 1.1.0 发布后按真实对话验证了一遍术语抽取，修掉几处“能抽到但不好看”的情况。

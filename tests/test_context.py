@@ -166,6 +166,17 @@ class FillSpecTest(unittest.TestCase):
         self.assertEqual(filled_spec["nodes"][0].get("label"), "")
         self.assertEqual(filled, [])
 
+    def test_steps_titles_can_be_filled_from_context(self):
+        spec = {
+            "mode": "stack",
+            "steps": [{"title": ""}, {"title": "已有标题"}, {"title": ""}],
+        }
+        filled_spec, filled = context.fill_spec(spec, ["终端", "解释器"], "主题")
+        titles = [step.get("title") for step in filled_spec["steps"]]
+        self.assertEqual(titles, ["终端", "已有标题", "解释器"])
+        self.assertEqual(len([f for f in filled if f.startswith("title:")]), 2)
+        self.assertEqual(spec["steps"][0]["title"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -322,6 +322,40 @@ def fill_spec(
             nodes.append(node)
         result["nodes"] = nodes
 
+    raw_steps = result.get("steps")
+    if isinstance(raw_steps, list) and terms and not raw_nodes:
+        steps: list = []
+        pool = [term for term in terms if term]
+        known = " ".join(
+            str(raw.get("title") or raw.get("label") or "")
+            for raw in raw_steps
+            if isinstance(raw, dict)
+        ).lower()
+        used_terms: set[str] = set()
+        filled_count = 0
+        for raw in raw_steps:
+            if not isinstance(raw, dict):
+                steps.append(raw)
+                continue
+            step = dict(raw)
+            title = str(step.get("title") or step.get("label") or "").strip()
+            step_id = str(step.get("id") or "").strip()
+            if (not title or title == step_id) and filled_count < max_labels:
+                replacement = ""
+                for term in pool:
+                    key = term.lower()
+                    if key in used_terms or key in known:
+                        continue
+                    replacement = term
+                    used_terms.add(key)
+                    break
+                if replacement:
+                    step["title"] = replacement
+                    filled_count += 1
+                    filled.append(f"title:{step_id or filled_count}")
+            steps.append(step)
+        result["steps"] = steps
+
     return result, filled
 
 

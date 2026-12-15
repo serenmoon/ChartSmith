@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
+import card_render  # noqa: E402
+import cards  # noqa: E402
 import context  # noqa: E402
 import layout  # noqa: E402
 import render  # noqa: E402
@@ -68,6 +70,51 @@ def main() -> int:
         )
 
     render_context_demo(out_dir, metrics)
+
+    card_samples = {
+        "card-stack": {
+            "mode": "stack",
+            "title": "Shell、Terminal 与程序",
+            "subtitle": "从输入到执行的三层关系",
+            "steps": [
+                {"title": "Terminal（终端）", "desc": "提供文本输入和输出的交互界面"},
+                {"title": "Shell（命令解释器）", "desc": "解析命令、管理执行流程"},
+                {"title": "操作系统与程序", "desc": "执行文件操作、进程管理等任务"},
+            ],
+            "table": {
+                "headers": ["概念", "含义"],
+                "rows": [
+                    ["Terminal", "终端，提供交互界面"],
+                    ["Shell", "命令解释器，解析命令"],
+                    ["OS", "执行文件操作与进程管理"],
+                ],
+            },
+        },
+        "card-cards": {
+            "mode": "cards",
+            "title": "发布流水线的六个模块",
+            "subtitle": "并列模块概览，颜色只做分区",
+            "steps": [
+                {"title": "代码检出", "desc": "拉取仓库与依赖"},
+                {"title": "静态扫描", "desc": "发现潜在问题"},
+                {"title": "单元测试", "desc": "验证核心逻辑"},
+                {"title": "构建镜像", "desc": "生成可部署产物"},
+                {"title": "灰度发布", "desc": "小流量验证"},
+                {"title": "监控告警", "desc": "观察指标与异常"},
+            ],
+        },
+    }
+    for name, spec in card_samples.items():
+        normalized = cards.normalize_cards(spec)
+        png = card_render.render_cards(
+            normalized,
+            out_dir / f"{name}.png",
+            scale=2,
+            max_width=2048,
+            max_height=3200,
+        )
+        width, height = card_render.image_size(png)
+        print(f"{name}.png  {width}x{height}（{normalized['mode']}，透明 RGBA）")
     return 0
 
 

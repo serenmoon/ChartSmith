@@ -247,6 +247,17 @@ class AutoDirectionTest(unittest.TestCase):
         drawing = layout.build_layout_auto(self.WIDE, direction="TB")
         self.assertEqual(drawing["direction"], "TB")
 
+    def test_wide_lr_fanout_keeps_root_centered(self):
+        drawing = layout.build_layout_auto(self.WIDE)
+        self.assertEqual(drawing["direction"], "LR")
+        by_id = {node["id"]: node for node in drawing["nodes"]}
+        children = [by_id[f"n{i}"] for i in range(8)]
+        root_center = by_id["root"]["y"] + by_id["root"]["h"] / 2
+        child_center = (children[0]["y"] + children[-1]["y"] + children[0]["h"]) / 2
+        self.assertAlmostEqual(root_center, child_center, delta=2)
+        self.assertGreater(drawing["height"], 700)
+        self.assertLess(drawing["height"], 950)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -111,6 +111,16 @@ class MetadataTest(unittest.TestCase):
     def test_astrbot_version_range(self):
         self.assertIn("4.", self.meta["astrbot_version"])
 
+    def test_chatui_view_declared_and_present(self):
+        views = self.meta.get("views") or []
+        entry = next((view for view in views if view.get("name") == "cards"), None)
+        self.assertIsNotNone(entry)
+        self.assertEqual(entry.get("target"), "chat_message")
+        self.assertTrue((ROOT / "views" / "cards" / "index.html").is_file())
+        self.assertTrue((ROOT / "views" / "cards" / "app.js").is_file())
+        self.assertTrue((ROOT / "views" / "cards" / "style.css").is_file())
+        self.assertIn("webchat", self.meta.get("support_platforms") or [])
+
 
 @unittest.skipIf(parse_docstring is None, "需要 docstring_parser（AstrBot 自带依赖）")
 class ToolDocstringTest(unittest.TestCase):
@@ -139,6 +149,11 @@ class ToolDocstringTest(unittest.TestCase):
         for name in ("diagram_cmd", "tujiang_cmd"):
             args = [a.arg for a in self.funcs[name].args.args]
             self.assertEqual(args, ["self", "event"], name)
+
+    def test_view_assets_do_not_use_innerhtml(self):
+        app = (ROOT / "views" / "cards" / "app.js").read_text(encoding="utf-8")
+        self.assertNotIn("innerHTML", app)
+        self.assertIn("textContent", app)
 
 
 if __name__ == "__main__":

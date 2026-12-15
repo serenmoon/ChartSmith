@@ -2,18 +2,19 @@
 
 <img src="logo.png" width="96" align="right" alt="ChartSmith logo">
 
-> 让 AI 把流程、架构、调用链画成一张**排版好的图片**，直接发到 QQ / Telegram / 飞书里，而不是甩一堆文字。
+> 让 AI 把流程、架构、步骤卡**直接发进对话里**：AstrBot ChatUI 渲染原生 HTML 卡片，QQ / Telegram 渲染透明底紧凑 PNG。
 
 <p>
-  <img alt="AstrBot" src="https://img.shields.io/badge/AstrBot-%E2%89%A54.29-2563eb">
+  <img alt="AstrBot" src="https://img.shields.io/badge/AstrBot-%E2%89%A54.30.3-2563eb">
   <img alt="Python" src="https://img.shields.io/badge/Python-3.10%2B-3776ab">
-  <img alt="Version" src="https://img.shields.io/badge/Version-1.0.1-2563eb">
+  <img alt="Version" src="https://img.shields.io/badge/Version-1.2.0-2563eb">
   <img alt="License" src="https://img.shields.io/badge/License-AGPL%20v3%20%2F%20Commercial-663399">
   <a href="https://github.com/Bb18273645/ChartSmith/actions/workflows/ci.yml"><img alt="Tests" src="https://github.com/Bb18273645/ChartSmith/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Dependencies" src="https://img.shields.io/badge/deps-%E9%9B%B6%E9%A2%9D%E5%A4%96%E4%BE%9D%E8%B5%96-f59e0b">
 </p>
 
-`render_diagram` 一个工具，模型只给节点和连线，插件负责分层、走线、配色，然后用 Pillow 在本地直接画成 PNG 发出去。
+`render_diagram` 一个工具，模型只给节点、连线或步骤，插件按平台选择载体：
+**AstrBot ChatUI → 原生 HTML 卡片；QQ / Telegram 等 → Pillow 本地透明底 PNG**。
 
 > 已上架 AstrBot 插件市场：WebUI → 插件 → 插件市场 → 搜索「图匠」或「ChartSmith」。
 
@@ -44,20 +45,23 @@
 
 ## 为什么做这个
 
-聊天平台没有 DOM，AstrBot 的消息段只有 `Plain` / `Image` / `At` 这几种——所谓的「卡片」只能是**渲染好的位图**。
-所以链路只能是：**模型给结构 → 插件算布局 → 渲染 PNG → 当图片消息发出去**。
+聊天场景分两类：
+
+- **AstrBot ChatUI / WebChat** 有 DOM，也声明了 `support_ui_interaction`：插件用 `event.view_result()` 发原生 HTML 卡片（`views/cards/`），可选中文字、跟随深浅主题。
+- **QQ / Telegram / 飞书等 IM** 没有 DOM，只能在消息流里发图：`mode=stack/cards` 用 Pillow 画成 360 逻辑宽、透明底、紧凑裁切的圆角卡片 PNG（默认 2 倍输出 720px 宽）。
 
 为什么不直接用 AstrBot 的 `html_render()`？它会把 HTML 模板 POST 给远程文转图服务再拿图片 URL：
 每张图都要过一次外网、内容会离开本机、服务抖一下插件就报错。
-图匠换了个更省的做法：**布局和绘制都在本地、用 Pillow 画**。Pillow 本来就是 AstrBot 的依赖，
-所以插件本身**零额外依赖**，不需要 node、Playwright、mermaid-cli，Docker 镜像也不用加东西。
+图匠的图片通道仍然**布局和绘制都在本地、用 Pillow 画**，零额外依赖、离线可用。
 
-代价是版式要自己算——这就是 `layout.py` 存在的理由。
+代价是版式要自己算——这就是 `layout.py` 和 `card_render.py` 存在的理由。
 
 ---
 
 ## 特点
 
+- **分平台载体**：ChatUI 发原生 HTML 卡片；QQ / TG 自动发透明底 PNG，同一份 JSON 两边都好看。
+- **步骤卡 / 模块卡**：`mode=stack` 生成纵向浅色步骤卡（蓝→绿→紫循环）+ 箭头 + 可选表格；`mode=cards` 生成自适应网格。
 - **稳定的版式**：最长路径分层 + 两轮重心排序 + 正交走线。回边走图外侧的独立轨道，不会从别的节点背后穿过去。
 - **本地渲染**：一次出图几十毫秒，离线可用；图片落在 `data/plugin_data/`，不依赖 URL 是否过期。
 - **手机优先**：默认 2 倍像素输出；自动在上下（TB）和左右（LR）里挑更窄的版本——手机按屏宽缩放，越窄字越大。
@@ -127,6 +131,12 @@ WebUI → 人格 → 你正在用的 persona → 把 [`提示词.md`](提示词.
 
 中文别名 `/图匠` 等价。JSON 不合法、节点为空、渲染失败都只回一句文字提示，不会崩。
 
+步骤卡示例（WebChat 直接显示原生卡片；QQ / Telegram 发透明底 PNG）：
+
+```
+/diagram {"mode":"stack","title":"Shell 与 Terminal","steps":[{"title":"Terminal","desc":"提供交互界面"},{"title":"Shell","desc":"解析命令并管理流程"},{"title":"操作系统与程序","desc":"执行文件操作与进程管理"}]}
+```
+
 ---
 
 ## 结构 JSON 契约
@@ -162,6 +172,40 @@ WebUI → 人格 → 你正在用的 persona → 把 [`提示词.md`](提示词.
 
 **不给坐标**：坐标是插件的责任，契约里也没有 x/y 字段，模型想给也没地方放。
 
+### 步骤卡 / 模块卡（`mode: "stack"` / `"cards"`）
+
+和流程图共用 `title`、`subtitle`，用 `steps` 描述卡片（也兼容 `nodes[].label/sub`）：
+
+```json
+{
+  "mode": "stack",
+  "title": "Shell、Terminal、CLI 有什么区别？",
+  "subtitle": "从输入到执行的三层关系",
+  "steps": [
+    {"title": "Terminal（终端）", "desc": "提供文本输入和输出的交互界面", "tone": "info"},
+    {"title": "Shell（命令解释器）", "desc": "解析命令、管理执行流程", "tone": "success"},
+    {"title": "操作系统与程序", "desc": "执行文件操作、进程管理等任务", "tone": "brand"}
+  ],
+  "table": {
+    "headers": ["概念", "含义"],
+    "rows": [["Terminal", "提供交互界面"], ["Shell", "解析命令并管理执行流程"]]
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `mode` | `diagram`（默认流程图）/ `stack`（纵向步骤卡）/ `cards`（模块卡片网格） |
+| `steps[]` | `{title, desc, tone?}`；栈模式下 `link` 写箭头旁短标签（≤16 字） |
+| `tone` | 省略时按 蓝→绿→紫 循环；也可用 `info/success/brand/warn/error/neutral` 映射到低饱和色 |
+| `table` | 可选：`headers`（最多 3 列）+ `rows`（最多 8 行） |
+| `stack` 连线 | 只支持顺序单链 `s1→s2→…`（或显式 `edges` 相邻连接）；有分支/回边请用 `diagram` |
+| `cards` | 只展示并列卡片，不支持 `edges`；超过 `max_nodes`（且最多 12）项会注明省略数量 |
+
+**分平台输出**：AstrBot WebChat 等支持 ChatUI 的端收到原生 HTML 卡片（可选中/复制、跟随明暗主题）；
+QQ / Telegram 等 IM 收到本地位图——360 逻辑宽、透明底 RGBA、四角圆角、8px 透明安全边、动态紧凑裁切、默认 @2x 输出 720px 宽。
+`chatui_cards` 设为 `false` 时，所有平台统一走 PNG。
+
 **可以让模型偷懒**：`title` 留空（或写成「结构图」）、节点 `label` 留空时，插件会从最近几条消息里
 抽取专有名词补上（反引号内容、驼峰标识符、中文术语），只补不改；关闭 `context_fill` 就完全按模型给的渲染。
 
@@ -171,6 +215,10 @@ WebUI → 人格 → 你正在用的 persona → 把 [`提示词.md`](提示词.
 其余 emoji 删掉；`★ → ①` 这类字体里有的符号会保留。
 
 ![发布流水线：tone 配色 + emoji 清洗](preview/06-status.png)
+
+| 步骤卡（兼容 QQ / Telegram 的透明底 PNG） | 模块卡网格 |
+|---|---|
+| ![步骤卡](preview/card-stack.png) | ![模块卡](preview/card-cards.png) |
 
 ---
 
@@ -189,6 +237,7 @@ WebUI → 人格 → 你正在用的 persona → 把 [`提示词.md`](提示词.
 | `context_fill` | 开 | 用最近几条对话补全模型漏写的标题与节点标签（只补不改） |
 | `context_messages` | 6 | 参与补全的最近消息条数（含当前消息），`0` 关闭 |
 | `font_path` | 空 | 中文字体路径，空则自动探测（Windows 雅黑 / macOS 苹方 / Linux Noto CJK） |
+| `chatui_cards` | 开 | 在支持 ChatUI 的端用原生 HTML 卡片；关闭后所有平台统一发 PNG |
 
 渲染结果按 `sha256(spec)` 缓存到 `data/plugin_data/astrbot_plugin_chartsmith/cache/`，7 天过期、最多 200 张。
 
@@ -259,10 +308,14 @@ main.py  render_diagram()
 
 ```
 ChartSmith/
-├── main.py            # 插件入口：工具、命令、限流、缓存、发送、降级
+├── main.py            # 插件入口：工具、命令、限流、缓存、平台路由、发送、降级
+├── cards.py           # cards/stack 数据模型、校验、ChatUI 负载与文字摘要（纯标准库）
+├── card_render.py     # QQ/TG 透明底 RGBA 卡片渲染：动态高度、紧凑裁切、蓝绿紫色板
+├── delivery.py        # ChatUI 能力探测（support_ui_interaction）
+├── views/cards/       # AstrBot 原生 HTML 消息卡片（index.html / app.js / style.css）
 ├── context.py         # 上下文补全：从最近对话抽术语，补齐缺失的标题/标签（纯标准库）
 ├── layout.py          # 布局引擎：分层 / 排序 / 走线 / 方向自适应（纯标准库）
-├── render.py          # Pillow 渲染：字体探测、方框、箭头、标签、尺寸上限
+├── render.py          # 流程图 Pillow 渲染：字体探测、方框、箭头、标签、尺寸上限
 ├── examples.py        # 预览用的示例结构，也是 JSON 契约的可复制样例
 ├── scripts/preview.py # 生成预览图，用眼睛验收版式
 ├── tests/             # 单元测试（不需要 AstrBot，渲染用例缺 Pillow 时跳过）
@@ -295,9 +348,10 @@ $env:PYTHONPATH = 'D:\project\AstrBot\AstrBot-v4.29.4'
 & <你的 python> -m unittest discover -s tests -v
 ```
 
-测试覆盖：结构校验与裁剪、emoji 清洗、上下文术语抽取与补全（含请求前缀/指代/问句过滤）、
-分层与成环、节点不重叠、连线不出画布、回边/同层边走线、
-方向自适应、2 倍输出与尺寸上限、工具 docstring 的 `Args:` 解析、配置 schema 与代码默认值一致。
+测试覆盖：结构校验与裁剪、emoji 清洗、上下文术语抽取与补全（含步骤标题补全）、
+分层与成环、节点不重叠、连线不出画布、回边/同层边走线、LR 宽扇出居中回归、
+cards/stack 数据契约、透明 RGBA 圆角与紧凑裁切、ChatUI 能力探测与视图资产、2 倍输出与尺寸上限、
+工具 docstring 的 `Args:` 解析、配置 schema 与代码默认值一致。
 
 ---
 
@@ -339,7 +393,9 @@ $env:PYTHONPATH = 'D:\project\AstrBot\AstrBot-v4.29.4'
 
 ## 已知限制
 
-- 输出是**静态图片**：聊天平台没有 DOM，点不开、切不了主题。
+- QQ / Telegram 等 IM 的输出是**静态图片**：没有 DOM，点不开、切不了主题；AstrBot ChatUI 端则是原生 HTML 卡片，可选中文字并跟随明暗主题。
+- `stack/cards` 适合单链步骤或并列模块（建议 stack 2~8 步、cards 4~12 项）；有分支/回边的流程继续用 `mode=diagram`。
+- PNG 通道固定浅色圆角卡，深色聊天背景下外层白卡仍可读；暗色卡面只支持 ChatUI HTML。
 - 跨层正向连线会从中间层节点背后穿过（提示词里已要求「只连相邻层」）。
 - 单图建议 ≤ 12 节点；16 节点的长链路会触发 `max_height` 等比缩小。
 - 字体里没有的 emoji 会被替换或删掉，所以图上的表情符号会比模型原文少。
@@ -352,7 +408,7 @@ $env:PYTHONPATH = 'D:\project\AstrBot\AstrBot-v4.29.4'
 
 ## 更新日志
 
-见 [CHANGELOG.md](CHANGELOG.md)。当前版本 **v1.0.1**。
+见 [CHANGELOG.md](CHANGELOG.md)。当前版本 **v1.2.0**。
 
 ---
 
@@ -387,8 +443,9 @@ Copyright (c) 2026 Bb18273645.
 <details>
 <summary><b>English</b></summary>
 
-**ChartSmith** is an AstrBot plugin that turns structured flow / architecture descriptions into a
-well-laid-out PNG and sends it straight into QQ / Telegram chats.
+**ChartSmith** is an AstrBot plugin that turns structured flows, architectures, and step cards into
+conversation-ready visuals: native HTML cards in AstrBot ChatUI and compact transparent PNGs in
+QQ / Telegram.
 
 The model only supplies nodes and edges — the plugin does the layered layout (longest-path layering,
 barycenter crossing reduction, orthogonal edge routing with outer rails for back edges) and renders
@@ -397,6 +454,7 @@ locally with Pillow. No browser, no remote rendering service, no extra dependenc
 - Install: clone into `AstrBot/data/plugins/astrbot_plugin_chartsmith` and reload the plugin.
 - Paste [`提示词.md`](提示词.md) into your persona's system prompt so the model knows when to call `render_diagram`.
 - JSON contract: `title`, `subtitle`, `direction` (`TB`/`LR`), `nodes[{id,label,sub,tone}]`, `edges[{from,to,label,style}]`. No coordinates.
+- Card modes: `mode: "stack"` (vertical pastel steps with arrows and an optional `table`) and `mode: "cards"` (responsive grid); both use `steps[{title,desc,tone,link?}]`.
 - Commands: `/diagram {json}` and `/图匠 {json}` for debugging without the model.
 - License: **AGPL-3.0-or-later + commercial dual license**. Free to use, modify and redistribute under the AGPL (you must publish your modifications and keep the notices); a commercial license is available for closed-source integration, closed SaaS deployments and other cases where you cannot comply with the AGPL. See [LICENSE](LICENSE), [ADDITIONAL-TERMS.md](ADDITIONAL-TERMS.md) and [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
 
