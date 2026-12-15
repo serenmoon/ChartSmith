@@ -7,3 +7,5 @@ __pycache__/
 .venv/
 # AstrBot 运行时数据（在插件目录里 import astrbot 时会被创建，别提交）
 /data/
+# 发布构建产物
+/dist/
