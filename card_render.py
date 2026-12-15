@@ -256,14 +256,12 @@ def render_cards(
     if raw_table and raw_table.get("headers"):
         headers = raw_table["headers"]
         col_count = len(headers)
-        if col_count == 2:
-            fractions = [0.36, 0.64]
-        else:
-            fractions = [1.0 / col_count] * col_count
+        fractions = [0.36, 0.64] if col_count == 2 else [1.0 / col_count] * col_count
         col_widths = [CONTENT_W * fraction for fraction in fractions]
         cursor_y += 14
         header_cells = [
-            wrap(header, 13, True, col_width - 12, 2) for header, col_width in zip(headers, col_widths)
+            wrap(header, 13, True, col_width - 12, 2)
+            for header, col_width in zip(headers, col_widths)
         ]
         header_h_rows = max((len(cell) for cell in header_cells), default=1) * 19 + 14
         table_blocks.append(
@@ -314,8 +312,15 @@ def render_cards(
     def px(value: float) -> float:
         return value * oversample
 
-    def rect(x: float, y: float, w: float, h: float, radius: float,
-             fill: tuple[int, int, int], outline: tuple[int, int, int] | None = None) -> None:
+    def rect(
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        radius: float,
+        fill: tuple[int, int, int],
+        outline: tuple[int, int, int] | None = None,
+    ) -> None:
         draw.rounded_rectangle(
             [px(x), px(y), px(x + w), px(y + h)],
             radius=px(radius),
@@ -480,9 +485,7 @@ def render_cards(
 
     # 底部说明胶囊
     if note_lines:
-        text_w_max = max(
-            metrics.font(12).getlength(line) / oversample for line in note_lines
-        )
+        text_w_max = max(metrics.font(12).getlength(line) / oversample for line in note_lines)
         pill_w = min(CONTENT_W, max(40, text_w_max + 20))
         rect(CONTENT_X, note_y, pill_w, note_h, 12, NOTE_FILL, NOTE_BORDER)
         for i, line in enumerate(note_lines):
@@ -509,11 +512,7 @@ def _downsample_rgba(image: Image.Image, size: tuple[int, int]) -> Image.Image:
     """以预乘 alpha 缩放 RGBA，避免透明边缘白边 / 黑晕。"""
     if image.size == size:
         return image
-    return (
-        image.convert("RGBa")
-        .resize(size, Image.Resampling.LANCZOS)
-        .convert("RGBA")
-    )
+    return image.convert("RGBa").resize(size, Image.Resampling.LANCZOS).convert("RGBA")
 
 
 def _fit_canvas(

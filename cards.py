@@ -117,11 +117,7 @@ def normalize_cards(spec: dict, max_items: int = 12) -> dict:
             or (f"步骤 {index + 1}" if mode == "stack" else f"卡片 {index + 1}")
         )
         desc = _plain(
-            raw.get("desc")
-            or raw.get("description")
-            or raw.get("sub")
-            or raw.get("sublabel")
-            or ""
+            raw.get("desc") or raw.get("description") or raw.get("sub") or raw.get("sublabel") or ""
         )
         raw_tone = str(raw.get("tone") or "").strip().lower()
         tone = TONE_MAP.get(raw_tone) or TONE_CYCLE[index % len(TONE_CYCLE)]
@@ -148,7 +144,9 @@ def normalize_cards(spec: dict, max_items: int = 12) -> dict:
         raw_edges = []
     if raw_edges:
         if mode == "cards":
-            raise ValueError("cards 模式不支持连线；有分支/回边请用 mode=diagram，顺序步骤用 mode=stack")
+            raise ValueError(
+                "cards 模式不支持连线；有分支/回边请用 mode=diagram，顺序步骤用 mode=stack"
+            )
         links: dict[int, str] = {}
         for raw_edge in raw_edges:
             if not isinstance(raw_edge, dict):
@@ -158,9 +156,7 @@ def normalize_cards(spec: dict, max_items: int = 12) -> dict:
             src_index = id_to_index.get(src)
             dst_index = id_to_index.get(dst)
             if src_index is None or dst_index is None or dst_index != src_index + 1:
-                raise ValueError(
-                    "stack 只支持按顺序连接相邻步骤；有分支或回边请改用 mode=diagram"
-                )
+                raise ValueError("stack 只支持按顺序连接相邻步骤；有分支或回边请改用 mode=diagram")
             label = clip(raw_edge.get("label") or "", link_limit)
             if label:
                 links[src_index] = label
@@ -274,8 +270,7 @@ def plain_summary(cards: dict) -> str:
         body = " ".join(parts).replace("→ →", "→")
     else:
         body = "；".join(
-            str(step.get("title") or "")
-            + (f"（{step['desc']}）" if step.get("desc") else "")
+            str(step.get("title") or "") + (f"（{step['desc']}）" if step.get("desc") else "")
             for step in steps
         )
     lines = [f"{title}：{body}"] if body else [title]

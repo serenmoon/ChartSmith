@@ -186,9 +186,7 @@ class CardRenderTest(unittest.TestCase):
     def test_render_rejects_empty_cards(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaises(ValueError):
-                card_render.render_cards(
-                    {"mode": "stack", "steps": []}, Path(tmp) / "empty.png"
-                )
+                card_render.render_cards({"mode": "stack", "steps": []}, Path(tmp) / "empty.png")
 
 
 if __name__ == "__main__":
